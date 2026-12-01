@@ -140,7 +140,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "A **session** plays an hourly series from the deployment of the forecasting model; times are on the clock of the series. Every day at 00:00 the model forecasts the next 24 hours. On a detector **alarm** (red marks) the strategy reviews the model: an advisor proposes an action, the **acceptance check** replays it on the last two weeks, and it is applied only if the lower bound of the 95% interval of the gain is above 0 (green marks: model changed; yellow: reviewed, model kept). Sessions are started in the API (http://localhost:8000/docs); live service metrics are on the dashboard Drift service."
+        "content": "A **session** plays an hourly series from the deployment of the forecasting model; times are on the clock of the series. Every day at 00:00 the model forecasts the next 24 hours. On a detector **alarm** (red marks) the strategy reviews the model: an advisor proposes an action, the **acceptance rule** replays it on the last two weeks, and it is applied only if the lower bound of the 95% interval of the gain is above 0 (green marks: model changed; yellow: reviewed, model kept). Sessions are started in the API (http://localhost:8000/docs); live service metrics are on the dashboard Drift service."
       }
     },
     {
@@ -217,7 +217,7 @@
           },
           "editorMode": "code",
           "rawQuery": true,
-          "rawSql": "SELECT (SELECT count(*) FROM alarms WHERE session_id = $session) AS \"alarms\", (SELECT count(*) FROM reviews WHERE session_id = $session) AS \"reviews\", (SELECT count(*) FROM reviews WHERE session_id = $session AND outcome = 'applied') AS \"model changes\", (SELECT count(*) FROM reviews WHERE session_id = $session AND outcome = 'rejected') AS \"rejected by the check\", (SELECT coalesce(sum(check_fits), 0) FROM reviews WHERE session_id = $session) AS \"fits for the checks\"",
+          "rawSql": "SELECT (SELECT count(*) FROM alarms WHERE session_id = $session) AS \"alarms\", (SELECT count(*) FROM reviews WHERE session_id = $session) AS \"reviews\", (SELECT count(*) FROM reviews WHERE session_id = $session AND outcome = 'applied') AS \"model changes\", (SELECT count(*) FROM reviews WHERE session_id = $session AND outcome = 'rejected') AS \"rejected by the acceptance rule\", (SELECT coalesce(sum(check_fits), 0) FROM reviews WHERE session_id = $session) AS \"trial fits of the acceptance tests\"",
           "format": "table"
         }
       ],
@@ -519,7 +519,7 @@
     {
       "id": 7,
       "type": "table",
-      "title": "Reviews of the model: proposal, check, decision",
+      "title": "Reviews of the model: proposal, acceptance test, decision",
       "description": "Gain = MASE of the current model minus MASE of the proposed action on the two weeks before the review; the bounds are its 95% moving block bootstrap interval.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -540,7 +540,7 @@
           },
           "editorMode": "code",
           "rawQuery": true,
-          "rawSql": "SELECT ts AS \"time\", trigger, outcome, proposal, action, round(gain::numeric, 3) AS \"gain\", round(lower_bound::numeric, 3) AS \"lower bound\", round(upper_bound::numeric, 3) AS \"upper bound\", fits, check_fits AS \"check fits\", round(seconds::numeric, 2) AS \"seconds\", summary FROM reviews WHERE session_id = $session ORDER BY ts DESC",
+          "rawSql": "SELECT ts AS \"time\", trigger, outcome, proposal, action, round(gain::numeric, 3) AS \"gain\", round(lower_bound::numeric, 3) AS \"lower bound\", round(upper_bound::numeric, 3) AS \"upper bound\", fits, check_fits AS \"trial fits\", round(seconds::numeric, 2) AS \"seconds\", summary FROM reviews WHERE session_id = $session ORDER BY ts DESC",
           "format": "table"
         }
       ],
@@ -633,7 +633,7 @@
       "id": 8,
       "type": "bargauge",
       "title": "Outcome of the reviews",
-      "description": "applied: the check confirmed a gain and the action was applied; rejected: the check did not confirm it; keep: no change proposed; skipped: fewer than two weeks of own forecasts to check against.",
+      "description": "applied: the acceptance test confirmed a gain and the action was applied; rejected: the acceptance test did not confirm it; keep: no change proposed; skipped: fewer than two weeks of own forecasts for the acceptance test.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "drift-history"
@@ -706,7 +706,7 @@
           },
           "editorMode": "code",
           "rawQuery": true,
-          "rawSql": "SELECT coalesce(proposal, 'none passed the check') || CASE WHEN outcome = 'applied' THEN ', applied' ELSE ', not applied' END AS metric, count(*) AS value FROM reviews WHERE session_id = $session AND outcome <> 'skipped' GROUP BY 1 ORDER BY 2 DESC",
+          "rawSql": "SELECT coalesce(proposal, 'none passed the acceptance rule') || CASE WHEN outcome = 'applied' THEN ', applied' ELSE ', not applied' END AS metric, count(*) AS value FROM reviews WHERE session_id = $session AND outcome <> 'skipped' GROUP BY 1 ORDER BY 2 DESC",
           "format": "table"
         }
       ],
